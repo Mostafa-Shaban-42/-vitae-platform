@@ -1,0 +1,323 @@
+"""Domain enumerations. Stored as VARCHAR (not native PG enums) so values can evolve
+via additive migrations; state-critical columns also carry explicit CHECK constraints."""
+from enum import StrEnum
+
+
+class RoleName(StrEnum):
+    SUPER_ADMIN = "SUPER_ADMIN"
+    CLINIC_ADMIN = "CLINIC_ADMIN"
+    RECEPTIONIST = "RECEPTIONIST"
+    DOCTOR = "DOCTOR"
+    NURSE = "NURSE"
+    ACCOUNTANT = "ACCOUNTANT"
+    PATIENT = "PATIENT"
+
+
+class AppointmentStatus(StrEnum):
+    REQUESTED = "REQUESTED"
+    PENDING_CONFIRMATION = "PENDING_CONFIRMATION"
+    CONFIRMED = "CONFIRMED"
+    CHECKED_IN = "CHECKED_IN"
+    IN_CONSULTATION = "IN_CONSULTATION"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
+    RESCHEDULED = "RESCHEDULED"
+    NO_SHOW = "NO_SHOW"
+    REJECTED = "REJECTED"
+    EXPIRED = "EXPIRED"
+
+
+# Statuses that occupy the doctor's calendar. Mirrored in the PostgreSQL EXCLUDE constraint.
+SLOT_BLOCKING_STATUSES = (
+    AppointmentStatus.PENDING_CONFIRMATION,
+    AppointmentStatus.CONFIRMED,
+    AppointmentStatus.CHECKED_IN,
+    AppointmentStatus.IN_CONSULTATION,
+    AppointmentStatus.COMPLETED,
+)
+
+
+class AppointmentSource(StrEnum):
+    WEB = "WEB"
+    RECEPTION = "RECEPTION"
+    PHONE = "PHONE"
+    AI_ASSISTANT = "AI_ASSISTANT"
+    WAITLIST = "WAITLIST"
+    API = "API"
+
+
+class VisitType(StrEnum):
+    IN_PERSON = "IN_PERSON"
+    TELEMEDICINE = "TELEMEDICINE"
+    FOLLOW_UP = "FOLLOW_UP"
+
+
+class ActorType(StrEnum):
+    USER = "USER"
+    PATIENT = "PATIENT"
+    SYSTEM = "SYSTEM"
+    WORKER = "WORKER"
+    AI = "AI"
+
+
+class WaitlistStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    OFFERED = "OFFERED"
+    FULFILLED = "FULFILLED"
+    CANCELLED = "CANCELLED"
+    EXPIRED = "EXPIRED"
+
+
+class WaitlistOfferStatus(StrEnum):
+    PENDING = "PENDING"
+    ACCEPTED = "ACCEPTED"
+    DECLINED = "DECLINED"
+    EXPIRED = "EXPIRED"
+    WITHDRAWN = "WITHDRAWN"
+
+
+class ScheduleExceptionKind(StrEnum):
+    TIME_OFF = "TIME_OFF"
+    HOLIDAY = "HOLIDAY"
+    BLOCK = "BLOCK"
+    EXTRA_AVAILABILITY = "EXTRA_AVAILABILITY"
+
+
+class OutboxStatus(StrEnum):
+    PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
+    PROCESSED = "PROCESSED"
+    FAILED = "FAILED"
+    DEAD = "DEAD"
+
+
+class AuditCategory(StrEnum):
+    AUTH = "AUTH"
+    DATA_CHANGE = "DATA_CHANGE"
+    MEDICAL_RECORD_ACCESS = "MEDICAL_RECORD_ACCESS"
+    BILLING = "BILLING"
+    AI = "AI"
+    SECURITY = "SECURITY"
+    SYSTEM = "SYSTEM"
+
+
+class AccessType(StrEnum):
+    VIEW = "VIEW"
+    EXPORT = "EXPORT"
+    PRINT = "PRINT"
+    EDIT = "EDIT"
+    AI_PROCESSING = "AI_PROCESSING"
+    DOWNLOAD_DOCUMENT = "DOWNLOAD_DOCUMENT"
+
+
+class AccessPurpose(StrEnum):
+    TREATMENT = "TREATMENT"
+    ADMINISTRATION = "ADMINISTRATION"
+    BILLING = "BILLING"
+    PATIENT_SELF = "PATIENT_SELF"
+    EMERGENCY_BREAK_GLASS = "EMERGENCY_BREAK_GLASS"
+
+
+class ConsentType(StrEnum):
+    TREATMENT = "TREATMENT"
+    AI_PROCESSING = "AI_PROCESSING"
+    DOCUMENT_OCR = "DOCUMENT_OCR"
+    DATA_SHARING = "DATA_SHARING"
+    TELEMEDICINE = "TELEMEDICINE"
+    MARKETING = "MARKETING"
+
+
+class ConsentStatus(StrEnum):
+    GRANTED = "GRANTED"
+    REVOKED = "REVOKED"
+
+
+class Gender(StrEnum):
+    MALE = "MALE"
+    FEMALE = "FEMALE"
+    OTHER = "OTHER"
+    UNSPECIFIED = "UNSPECIFIED"
+
+
+class Severity(StrEnum):
+    MILD = "MILD"
+    MODERATE = "MODERATE"
+    SEVERE = "SEVERE"
+    LIFE_THREATENING = "LIFE_THREATENING"
+
+
+class AllergyCategory(StrEnum):
+    DRUG = "DRUG"
+    FOOD = "FOOD"
+    ENVIRONMENTAL = "ENVIRONMENTAL"
+    OTHER = "OTHER"
+
+
+class ConditionStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    REMISSION = "REMISSION"
+    RESOLVED = "RESOLVED"
+
+
+class MedicationStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    STOPPED = "STOPPED"
+    COMPLETED = "COMPLETED"
+
+
+class VisitStatus(StrEnum):
+    OPEN = "OPEN"
+    SIGNED = "SIGNED"
+    AMENDED = "AMENDED"
+
+
+class DiagnosisType(StrEnum):
+    PRIMARY = "PRIMARY"
+    SECONDARY = "SECONDARY"
+    DIFFERENTIAL = "DIFFERENTIAL"
+
+
+class LabFlag(StrEnum):
+    NORMAL = "NORMAL"
+    LOW = "LOW"
+    HIGH = "HIGH"
+    CRITICAL_LOW = "CRITICAL_LOW"
+    CRITICAL_HIGH = "CRITICAL_HIGH"
+    ABNORMAL = "ABNORMAL"
+
+
+class LabSource(StrEnum):
+    MANUAL = "MANUAL"
+    DOCUMENT_OCR = "DOCUMENT_OCR"
+    AI_EXTRACTED = "AI_EXTRACTED"
+    LAB_INTEGRATION = "LAB_INTEGRATION"
+
+
+class PrescriptionStatus(StrEnum):
+    DRAFT = "DRAFT"
+    ISSUED = "ISSUED"
+    CANCELLED = "CANCELLED"
+
+
+class DocumentType(StrEnum):
+    LAB_REPORT = "LAB_REPORT"
+    IMAGING_REPORT = "IMAGING_REPORT"
+    REFERRAL = "REFERRAL"
+    DISCHARGE_SUMMARY = "DISCHARGE_SUMMARY"
+    PRESCRIPTION = "PRESCRIPTION"
+    INSURANCE = "INSURANCE"
+    OTHER = "OTHER"
+
+
+class OcrStatus(StrEnum):
+    NOT_REQUESTED = "NOT_REQUESTED"
+    PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
+    EXTRACTED = "EXTRACTED"
+    FAILED = "FAILED"
+
+
+class VerificationStatus(StrEnum):
+    UNVERIFIED = "UNVERIFIED"
+    VERIFIED = "VERIFIED"
+    REJECTED = "REJECTED"
+
+
+class TimelineEventType(StrEnum):
+    APPOINTMENT = "APPOINTMENT"
+    VISIT = "VISIT"
+    DIAGNOSIS = "DIAGNOSIS"
+    LAB_RESULT = "LAB_RESULT"
+    PRESCRIPTION = "PRESCRIPTION"
+    ALLERGY = "ALLERGY"
+    CONDITION = "CONDITION"
+    MEDICATION = "MEDICATION"
+    DOCUMENT = "DOCUMENT"
+    INVOICE = "INVOICE"
+    CONSENT = "CONSENT"
+
+
+class InvoiceStatus(StrEnum):
+    DRAFT = "DRAFT"
+    ISSUED = "ISSUED"
+    PARTIALLY_PAID = "PARTIALLY_PAID"
+    PAID = "PAID"
+    VOID = "VOID"
+    PARTIALLY_REFUNDED = "PARTIALLY_REFUNDED"
+    REFUNDED = "REFUNDED"
+
+
+class PaymentMethod(StrEnum):
+    CASH = "CASH"
+    CARD = "CARD"
+    BANK_TRANSFER = "BANK_TRANSFER"
+    INSURANCE = "INSURANCE"
+    WALLET = "WALLET"
+
+
+class PaymentStatus(StrEnum):
+    PENDING = "PENDING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    REFUNDED = "REFUNDED"
+
+
+class RefundStatus(StrEnum):
+    PENDING = "PENDING"
+    COMPLETED = "COMPLETED"
+    REJECTED = "REJECTED"
+
+
+class AIInsightKind(StrEnum):
+    APPOINTMENT_GUIDANCE = "APPOINTMENT_GUIDANCE"
+    CLINICAL_SUMMARY = "CLINICAL_SUMMARY"
+    VISIT_NOTE_DRAFT = "VISIT_NOTE_DRAFT"
+    LAB_EXTRACTION = "LAB_EXTRACTION"
+    DEMAND_FORECAST = "DEMAND_FORECAST"
+    NO_SHOW_RISK = "NO_SHOW_RISK"
+    PEAK_HOURS = "PEAK_HOURS"
+    DOCTOR_UTILIZATION = "DOCTOR_UTILIZATION"
+
+
+CLINICAL_AI_KINDS = (
+    AIInsightKind.CLINICAL_SUMMARY,
+    AIInsightKind.VISIT_NOTE_DRAFT,
+    AIInsightKind.LAB_EXTRACTION,
+)
+FORECAST_AI_KINDS = (
+    AIInsightKind.DEMAND_FORECAST,
+    AIInsightKind.NO_SHOW_RISK,
+    AIInsightKind.PEAK_HOURS,
+    AIInsightKind.DOCTOR_UTILIZATION,
+)
+
+
+class AIReviewStatus(StrEnum):
+    PENDING_REVIEW = "PENDING_REVIEW"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    NOT_REQUIRED = "NOT_REQUIRED"  # non-clinical outputs only (guidance, operational forecasts)
+    SUPERSEDED = "SUPERSEDED"
+
+
+class AICallStatus(StrEnum):
+    SUCCESS = "SUCCESS"
+    CACHE_HIT = "CACHE_HIT"
+    FAILED = "FAILED"
+    CIRCUIT_OPEN = "CIRCUIT_OPEN"
+    RATE_LIMITED = "RATE_LIMITED"
+    BLOCKED_NO_CONSENT = "BLOCKED_NO_CONSENT"
+    BLOCKED_PII = "BLOCKED_PII"
+
+
+class NotificationChannel(StrEnum):
+    EMAIL = "EMAIL"
+    SMS = "SMS"
+    IN_APP = "IN_APP"
+
+
+class NotificationStatus(StrEnum):
+    PENDING = "PENDING"
+    SENT = "SENT"
+    FAILED = "FAILED"
+    SUPPRESSED = "SUPPRESSED"

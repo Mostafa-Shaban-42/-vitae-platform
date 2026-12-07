@@ -1,0 +1,87 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vitae-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-vitae_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in backend/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-vitae}
+      VITAE_DB_USER: ${VITAE_DB_USER:-vitae_app}
+      VITAE_DB_PASSWORD: ${VITAE_DB_PASSWORD:?Set VITAE_DB_PASSWORD in backend/.env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - vitae_pgdata:/var/lib/postgresql/data
+      - ./docker/init/01_app_role.sh:/docker-entrypoint-initdb.d/01_app_role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: vitae-redis
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${VITAE_REDIS_PASSWORD:?Set VITAE_REDIS_PASSWORD in backend/.env}"]
+    environment:
+      VITAE_REDIS_PASSWORD: ${VITAE_REDIS_PASSWORD:?Set VITAE_REDIS_PASSWORD in backend/.env}
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - vitae_redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$${VITAE_REDIS_PASSWORD}\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    container_name: vitae-api
+    env_file: .env
+    environment:
+      VITAE_DATABASE_URL: ${VITAE_DATABASE_URL_DOCKER:?Set VITAE_DATABASE_URL_DOCKER in backend/.env}
+      VITAE_REDIS_URL: ${VITAE_REDIS_URL_DOCKER:?Set VITAE_REDIS_URL_DOCKER in backend/.env}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: >
+      sh -c "alembic upgrade head &&
+             python -m app.scripts.seed_rbac &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+  relay:
+    build: .
+    container_name: vitae-outbox-relay
+    env_file: .env
+    environment:
+      VITAE_DATABASE_URL: ${VITAE_DATABASE_URL_DOCKER:?Set VITAE_DATABASE_URL_DOCKER in backend/.env}
+      VITAE_REDIS_URL: ${VITAE_REDIS_URL_DOCKER:?Set VITAE_REDIS_URL_DOCKER in backend/.env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: ["python", "-m", "app.outbox.relay"]
+
+  worker:
+    build: .
+    container_name: vitae-worker
+    env_file: .env
+    environment:
+      VITAE_DATABASE_URL: ${VITAE_DATABASE_URL_DOCKER:?Set VITAE_DATABASE_URL_DOCKER in backend/.env}
+      VITAE_REDIS_URL: ${VITAE_REDIS_URL_DOCKER:?Set VITAE_REDIS_URL_DOCKER in backend/.env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: ["dramatiq", "app.workers.broker", "app.workers.outbox_tasks", "app.workers.ai_tasks", "--processes", "2", "--threads", "8"]
+
+volumes:
+  vitae_pgdata:
+  vitae_redisdata:

@@ -1,0 +1,26 @@
+.DS_Store
+
+# Secrets and local environment files
+**/.env
+**/.env.*
+!**/.env.example
+
+# Python
+**/.venv/
+**/venv/
+**/__pycache__/
+*.py[cod]
+**/*.egg-info/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+
+# Node and build outputs
+**/node_modules/
+**/dist/
+**/dist-ssr/
+
+# Local editor state
+.idea/
+.vscode/*
+!.vscode/extensions.json
