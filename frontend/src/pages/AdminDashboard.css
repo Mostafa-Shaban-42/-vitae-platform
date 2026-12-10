@@ -1,0 +1,15 @@
+.admin-page { padding: 24px; max-width: 1200px; margin: 0 auto; background: #fdfbf7; min-height: 100vh; }
+.admin-hero { background: linear-gradient(135deg, #10b981, #3b82f6); color: white; padding: 32px; border-radius: 24px; margin-bottom: 24px; }
+.admin-hero h1 { font-size: 32px; margin: 0 0 8px; }
+.admin-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.stat-card { background: white; padding: 20px; border-radius: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.06); }
+.stat-card h3 { font-size: 26px; margin: 8px 0 4px; }
+.admin-tabs { display: flex; gap: 8px; margin-bottom: 20px; }
+.admin-tabs button { padding: 10px 20px; border-radius: 999px; border: 1px solid #e5e7eb; background: white; cursor: pointer; }
+.admin-tabs button.active { background: #10b981; color: white; }
+.admin-chart-card, .admin-table-card { background: white; padding: 24px; border-radius: 20px; margin-bottom: 20px; }
+.bar-chart { display: flex; align-items: flex-end; gap: 16px; height: 180px; }
+.bar-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.bar { width: 100%; max-width: 60px; background: linear-gradient(to top, #10b981, #3b82f6); border-radius: 12px 12px 0 0; display: flex; justify-content: center; color: white; font-size: 11px; padding-top: 6px; min-height: 40px; }
+.admin-table-card table { width: 100%; border-collapse: collapse; }
+.admin-table-card th, .admin-table-card td { padding: 12px; text-align: right; border-bottom: 1px solid #f3f4f6; }
