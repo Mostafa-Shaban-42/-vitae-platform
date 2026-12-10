@@ -59,7 +59,7 @@ type PortalShellProps = { children: ReactNode };
 export function PortalShell({ children }: PortalShellProps) {
   const [open, setOpen] = useState(false);
   const { t } = useLanguage();
-  const links = [{ to: '/portal/dashboard', label: 'Today' }, { to: '/portal/patients', label: 'Patients' }, { to: '/portal/doctors/new', label: 'Clinic setup' }, { to: '/portal/audit', label: 'Audit trail' }];
+  const links = [{ to: '/portal/dashboard', label: 'Today' }, { to: '/portal/patients', label: 'Patients' }, { to: '/patient/journey', label: 'My Health Journey' }, { to: '/portal/doctors/new', label: 'Clinic setup' }, { to: '/portal/audit', label: 'Audit trail' }];
   return <div className="portal-shell">
     <aside className={'portal-sidebar ' + (open ? 'portal-sidebar-open' : '')}>
       <div className="portal-brand"><Link to="/" className="wordmark wordmark-light">VITA</Link><span className="portal-label">{t('Clinical portal')}</span><button className="portal-close" onClick={() => setOpen(false)} aria-label={t('Close portal menu')}><X size={20} /></button></div>

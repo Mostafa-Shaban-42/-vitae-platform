@@ -326,6 +326,9 @@ export function PortalDashboard() {
         <Link to="/portal/audit">
           {t("View audit trail")} <ArrowRight size={15} />
         </Link>
+        <Link to="/patient/journey">
+          {t("My Health Journey")} <ArrowRight size={15} />
+        </Link>
       </div>
     </div>
   );

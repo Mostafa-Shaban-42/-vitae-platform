@@ -7,6 +7,7 @@ import { DoctorDetailPage, DoctorsPage, EditorialPage, InsightDetailPage, Insigh
 import { PortalAudit, PortalDashboard, PortalLogin, PortalPatient } from '@/pages/Portal';
 import { DoctorOnboarding, PatientAppointmentBooking, PatientDirectory, PatientRegistration } from '@/pages/PatientManagement';
 import Waitlist from '@/pages/Waitlist';
+import PatientJourney from '@/pages/PatientJourney';
 
 function PublicLayout() { return <PublicShell><Outlet /></PublicShell>; }
 function PortalLayout() {
@@ -39,6 +40,8 @@ export default function App() {
       <Route path="*" element={<NotFoundPage />} />
     </Route>
     <Route path="/portal/login" element={<PortalLogin />} />
+    <Route path="/login" element={<PortalLogin />} />
+    <Route path="/patient/journey" element={<PatientJourney />} />
     <Route path="/admin/login" element={<PortalLogin />} />
     <Route path="/portal" element={<PortalLayout />}>
       <Route index element={<Navigate to="dashboard" replace />} />

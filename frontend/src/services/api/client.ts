@@ -27,7 +27,7 @@ const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ?
 const TOKEN_KEY = 'vitae_access_token';
 const ORGANIZATION_KEY = 'vitae_organization_id';
 
-class ApiRequestError extends Error {
+export class ApiRequestError extends Error {
   constructor(readonly status: number, message: string) {
     super(message);
     this.name = 'ApiRequestError';
@@ -291,6 +291,15 @@ export const api = {
       if (demoMode) return { patient_id: patientId, name: 'Demo patient · A. N.', status: 'Active care', lastVisit: '12 November 2026', careFocus: 'Preventive health review' };
       throw new Error('The patient record could not be loaded.');
     }
+  },
+  async getCurrentPatient(): Promise<unknown> {
+    return request<unknown>('/v1/patients/me');
+  },
+  async getCurrentEmr(): Promise<unknown> {
+    return request<unknown>('/v1/emr/me');
+  },
+  async getCurrentAppointments(): Promise<unknown> {
+    return request<unknown>('/v1/appointments/me');
   },
   async verifyAudit(): Promise<{ verified: boolean; message: string }> {
     try {
