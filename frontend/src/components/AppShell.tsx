@@ -1,10 +1,10 @@
-import { ReactNode, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpRight, ChevronDown, Globe2, Instagram, Linkedin, Menu, X } from 'lucide-react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { navItems } from '@/data/vitae';
 import { useLanguage } from '@/context/LanguageContext';
-import { api } from '@/services/api/client';
+import { api, getStoredToken } from '@/services/api/client';
 import VitaAssistant from '@/components/VitaAssistant';
 
 const ease = [0.22, 1, 0.36, 1] as const;
@@ -58,12 +58,22 @@ type PortalShellProps = { children: ReactNode };
 
 export function PortalShell({ children }: PortalShellProps) {
   const [open, setOpen] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(api.mode === 'demo');
   const { t } = useLanguage();
-  const links = [{ to: '/portal/dashboard', label: 'Today' }, { to: '/portal/patients', label: 'Patients' }, { to: '/patient/journey', label: 'My Health Journey' }, { to: '/portal/doctors/new', label: 'Clinic setup' }, { to: '/portal/audit', label: 'Audit trail' }];
+  const links = [{ to: '/portal/dashboard', label: 'Today' }, { to: '/portal/patients', label: 'Patients' }, { to: '/portal/doctors/new', label: 'Clinic setup' }, { to: '/portal/audit', label: 'Audit trail' }];
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token || api.mode === 'demo') return;
+    let active = true;
+    api.getCurrentIdentity().then((identity) => {
+      if (active) setIsAdmin(identity.roles.some((role) => ['SUPER_ADMIN', 'CLINIC_ADMIN'].includes(role.toUpperCase())));
+    }).catch(() => { if (active) setIsAdmin(false); });
+    return () => { active = false; };
+  }, []);
   return <div className="portal-shell">
     <aside className={'portal-sidebar ' + (open ? 'portal-sidebar-open' : '')}>
       <div className="portal-brand"><Link to="/" className="wordmark wordmark-light">VITA</Link><span className="portal-label">{t('Clinical portal')}</span><button className="portal-close" onClick={() => setOpen(false)} aria-label={t('Close portal menu')}><X size={20} /></button></div>
-      <nav className="portal-nav" aria-label={t('Clinical portal')}>{links.map((link) => <NavLink key={link.to} to={link.to} onClick={() => setOpen(false)}>{t(link.label)}<ChevronDown size={15} /></NavLink>)}</nav>
+      <nav className="portal-nav" aria-label={t('Clinical portal')}>{links.map((link) => <NavLink key={link.to} to={link.to} onClick={() => setOpen(false)}>{t(link.label)}<ChevronDown size={15} /></NavLink>)}{isAdmin && <NavLink to="/admin" onClick={() => setOpen(false)}>{t('Admin dashboard')}<ChevronDown size={15} /></NavLink>}</nav>
       <div className="portal-sidebar-footer"><span className="status-dot"></span><span>{t(api.mode === 'demo' ? 'Demo session active' : 'Authenticated session')}</span><Link to="/" className="portal-public-link">{t('Return to public site')} <ArrowUpRight size={14} /></Link></div>
     </aside>
     <div className="portal-content"><header className="portal-topbar"><button className="portal-menu" onClick={() => setOpen(true)} aria-label={t('Open portal menu')}><Menu size={22} /></button><div><span className="micro-label">{t(api.mode === 'demo' ? 'Demo clinic' : 'Organization workspace')}</span><p>{t('Clinical workspace')}</p></div><LanguageSwitcher /><div className="portal-user"><span className="portal-user-name">{t('Authenticated session')}</span></div></header><main>{children}</main></div>

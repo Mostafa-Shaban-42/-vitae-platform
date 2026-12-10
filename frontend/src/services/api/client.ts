@@ -21,6 +21,46 @@ export type PatientRecord = {
   gender: string;
   phone_e164?: string | null;
 };
+export type CurrentIdentity = {
+  user_id: string;
+  organization_id: string | null;
+  roles: string[];
+  permissions: string[];
+};
+export type AdminAnalyticsOverview = {
+  appointments_today: number;
+  doctors_total: number;
+  patients_total: number;
+  revenue_today: number;
+  no_show_rate: number;
+  occupancy_rate: number;
+  waitlist_count: number;
+};
+export type AdminAppointment = {
+  id: string;
+  organization_id: string;
+  branch_id: string;
+  doctor_id: string;
+  patient_id: string;
+  start_at: string;
+  end_at: string;
+  status: string;
+  visit_type: string;
+  source: string;
+  reason_for_visit?: string | null;
+  created_at: string;
+};
+export type AdminInvoice = {
+  id: string;
+  invoice_number: string;
+  patient_id: string;
+  status: string;
+  currency: string;
+  total: number;
+  amount_paid: number;
+  balance_due: number;
+  issued_at: string | null;
+};
 
 const demoMode = import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE === 'true';
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://127.0.0.1:8000' : '');
@@ -300,6 +340,35 @@ export const api = {
   },
   async getCurrentAppointments(): Promise<unknown> {
     return request<unknown>('/v1/appointments/me');
+  },
+  async getCurrentIdentity(): Promise<CurrentIdentity> {
+    return request<CurrentIdentity>('/v1/auth/me');
+  },
+  async getAdminAnalyticsOverview(): Promise<AdminAnalyticsOverview> {
+    return request<AdminAnalyticsOverview>('/v1/analytics/overview');
+  },
+  async getAdminDoctorAnalytics(): Promise<{ data: Array<{ doctor_id: string; appointments: number; fee: number }> }> {
+    return request('/v1/analytics/doctors');
+  },
+  async getAdminAppointmentTrend(days = 30): Promise<{ data: Array<{ date: string; count: number }> }> {
+    return request('/v1/analytics/appointments/trend?days=' + encodeURIComponent(String(days)));
+  },
+  async getAdminAppointments(): Promise<AdminAppointment[]> {
+    const result = await request<AdminAppointment[] | { data?: AdminAppointment[] }>('/v1/appointments?limit=100');
+    return Array.isArray(result) ? result : Array.isArray(result.data) ? result.data : [];
+  },
+  async getAdminInvoices(): Promise<AdminInvoice[]> {
+    const result = await request<{ data?: AdminInvoice[] }>('/v1/billing/invoices?limit=200');
+    return Array.isArray(result.data) ? result.data : [];
+  },
+  async updateDoctor(doctorId: string, payload: Record<string, unknown>): Promise<void> {
+    await request('/v1/doctors/' + encodeURIComponent(doctorId), { method: 'PATCH', body: JSON.stringify(payload) });
+  },
+  async deleteDoctor(doctorId: string): Promise<void> {
+    await request('/v1/doctors/' + encodeURIComponent(doctorId), { method: 'DELETE' });
+  },
+  async addDoctorSchedule(doctorId: string, payload: Record<string, unknown>): Promise<void> {
+    await request('/v1/doctors/' + encodeURIComponent(doctorId) + '/schedules', { method: 'POST', body: JSON.stringify(payload) });
   },
   async verifyAudit(): Promise<{ verified: boolean; message: string }> {
     try {

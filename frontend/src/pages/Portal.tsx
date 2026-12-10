@@ -36,7 +36,13 @@ export function PortalLogin() {
     try {
       const result = await api.login(email, password);
       storeSession(result.access_token, result.organization_id);
-      navigate("/portal/dashboard");
+      try {
+        const identity = await api.getCurrentIdentity();
+        const roles = identity.roles.map((role) => role.toUpperCase());
+        navigate(roles.includes("PATIENT") ? "/patient/journey" : roles.includes("SUPER_ADMIN") || roles.includes("CLINIC_ADMIN") ? "/admin" : "/portal/dashboard");
+      } catch {
+        navigate("/portal/dashboard");
+      }
     } catch (error) {
       setMessage(t(error instanceof Error ? error.message : "Sign-in failed. Please try again."));
     } finally {
@@ -48,7 +54,7 @@ export function PortalLogin() {
     try {
       const result = await api.login("demo@vita.health", "demo");
       storeSession(result.access_token, result.organization_id);
-      navigate("/portal/dashboard");
+      navigate("/admin");
     } finally {
       setSubmitting(false);
     }
