@@ -22,7 +22,8 @@ from app.modules.identity.router import router as identity_router
 from app.modules.patients.router import router as patients_router
 from app.modules.realtime.router import router as realtime_router
 from app.modules.tenancy.router import router as tenancy_router
-
+from app.ai.chat_router import router as chat_ai_router
+from app.specialties.router import router as specialties_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -42,7 +43,6 @@ async def lifespan(app: FastAPI):
     yield
     await close_redis()
     await get_engine().dispose()
-
 
 def create_app() -> FastAPI:
     settings = get_settings()
@@ -84,7 +84,15 @@ def create_app() -> FastAPI:
     app.include_router(realtime_router, prefix=api_v1_prefix)
     app.include_router(analytics_router, prefix=api_v1_prefix)
 
-    return app
+    # --- Vita ChatGPT-like Assistant - Gemini ---
+    # من غير prefix عشان الـ Frontend بيكلم /api/ai/chat على طول
+    app.include_router(chat_ai_router)
 
+    # --- Specialties - Single Source of Truth ---
+    # من غير prefix عشان الـ Router نفسه فيه prefix /api/specialties
+    # الأدمن يضيف / يخفي تخصص، يظهر فوراً في Home + Doctors + Booking
+    app.include_router(specialties_router)
+
+    return app
 
 app = create_app()

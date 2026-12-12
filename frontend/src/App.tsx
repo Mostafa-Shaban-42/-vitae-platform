@@ -1,110 +1,171 @@
-import { ReactNode, useEffect, useState } from 'react';
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
-import { PublicShell, PortalShell } from '@/components/AppShell';
-import AdminDashboard from '@/pages/AdminDashboard';
-import DoctorManager from '@/components/admin/DoctorManager';
-import { api, clearSession, getStoredToken } from '@/services/api/client';
-import Home from '@/pages/Home';
-import Booking from '@/pages/Booking';
-import { DoctorDetailPage, DoctorsPage, EditorialPage, InsightDetailPage, InsightsPage, NotFoundPage, ServiceDetailPage, ServicesPage } from '@/pages/PublicPages';
-import { PortalAudit, PortalDashboard, PortalLogin, PortalPatient } from '@/pages/Portal';
-import { DoctorOnboarding, PatientAppointmentBooking, PatientDirectory, PatientRegistration } from '@/pages/PatientManagement';
-import Waitlist from '@/pages/Waitlist';
-import PatientJourney from '@/pages/PatientJourney';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, CalendarDays, Check, Clock3, Copy, Eye, EyeOff, Menu, Search, Send, ShieldCheck, Sparkles, UserRound, X } from 'lucide-react';
+import { getDoctorSlots, getDoctors, getSpecialties, getStoredUser, isLoggedIn, login, logout, normalizePhoneToE164, publicBook, register, type AuthUser, type Doctor, type PublicBookingResult, type Specialty, type TimeSlot } from '@/services/api';
 
-function PublicLayout() { return <PublicShell><Outlet /></PublicShell>; }
-function PortalLayout() {
-  if (api.mode !== 'demo' && !getStoredToken()) return <Navigate to="/portal/login" replace />;
-  return <PortalShell><Outlet /></PortalShell>;
+type Language = 'EN' | 'AR';
+type Modal = 'booking' | 'login' | 'register' | 'account' | null;
+type ChatMessage = { role: 'user' | 'assistant'; content: string };
+
+const copy = {
+  EN: {
+    navHome: 'Home', navDoctors: 'Doctors', navJourney: 'How it works', heroEyebrow: 'VITA HEALTHCARE · EST. 2026', heroTitle: 'Medicine, with a human heart.', heroBody: 'A calmer way to find care that feels personal, considered, and close to you.', book: 'Book an appointment', meet: 'Meet our doctors', doctorCard: 'Dr. Ahmed · Cardiologist', next: 'Next available', trust: ['Happy patients', 'Expert doctors', 'Patient rating'], promiseEyebrow: 'THE VITA PROMISE', promiseTitle: 'Care that begins before you arrive.', promiseBody: 'Every detail is designed to make the right care feel simple to reach.', promise: [['Real doctors, verified', 'Thoughtfully selected specialists you can trust.'], ['Book in 30 seconds', 'A clear path from how you feel to who can help.'], ['VITA listens to you', 'A warm companion for the moments between visits.']], doctorsEyebrow: 'THE HUMANS OF VITA', doctorsTitle: 'The right person makes all the difference.', doctorsBody: 'Meet a few of the people who bring calm, clarity, and care to every consultation.', search: 'Search doctor or specialty', viewAll: 'View all doctors', verified: 'Verified', journeyEyebrow: 'YOUR JOURNEY', journeyTitle: 'A softer way forward.', journey: [['01', 'Tell VITA how you feel', 'Start with a few simple words.'], ['02', 'Choose your doctor', 'See the person behind the expertise.'], ['03', 'Meet and heal', 'Arrive prepared, cared for, and heard.']], aiEyebrow: 'MEET VITA', aiTitle: 'Not a chatbot. A companion that listens.', aiBody: 'When you are unsure what you need, VITA helps you take the next kind step. No judgement. No rush. Just a little more clarity.', speak: 'Speak with VITA', storyEyebrow: 'ONE VITA STORY', story: '“I was scared. VITA listened, then found me the right doctor in minutes.”', storyBy: '— Salma, VITA patient', footer: 'Crafted with care for human health.',
+  },
+  AR: {
+    navHome: 'الرئيسية', navDoctors: 'الأطباء', navJourney: 'كيف نساعدك', heroEyebrow: 'فيتا للرعاية الصحية · منذ ٢٠٢٦', heroTitle: 'الطب، بقلبٍ إنساني.', heroBody: 'طريقة أهدأ لتجد الرعاية التي تشبهك، وتقترب منك، وتهتم بك.', book: 'احجز موعداً', meet: 'تعرّف على أطبائنا', doctorCard: 'د. أحمد · طبيب قلب', next: 'أقرب موعد', trust: ['مريض سعيد', 'طبيب متخصص', 'تقييم المرضى'], promiseEyebrow: 'وعد فيتا', promiseTitle: 'الرعاية تبدأ قبل وصولك.', promiseBody: 'صممنا كل تفصيلة لتصل إلى الرعاية المناسبة بسهولة واطمئنان.', promise: [['أطباء حقيقيون وموثوقون', 'أخصائيون نختارهم بعناية لتطمئن إليهم.'], ['احجز خلال ٣٠ ثانية', 'طريق واضح من شعورك إلى من يستطيع مساعدتك.'], ['فيتا تستمع إليك', 'رفيق دافئ معك في الأوقات بين الزيارات.']], doctorsEyebrow: 'أشخاص فيتا', doctorsTitle: 'الشخص المناسب يصنع الفرق.', doctorsBody: 'تعرّف على بعض من يمنحون كل زيارة هدوءاً ووضوحاً واهتماماً.', search: 'ابحث عن طبيب أو تخصص', viewAll: 'عرض كل الأطباء', verified: 'موثوق', journeyEyebrow: 'رحلتك', journeyTitle: 'طريق أكثر هدوءاً.', journey: [['٠١', 'أخبر فيتا بما تشعر', 'ابدأ بكلمات بسيطة.'], ['٠٢', 'اختر طبيبك', 'تعرّف على الإنسان خلف الخبرة.'], ['٠٣', 'التقِ واشفَ', 'احضر مستعداً، ومسموعاً، ومهتماً بك.']], aiEyebrow: 'تعرّف على فيتا', aiTitle: 'ليست روبوتاً. رفيقة تستمع إليك.', aiBody: 'حين لا تعرف ما تحتاج، تساعدك فيتا على اتخاذ الخطوة التالية بلطف. بلا حكم، بلا استعجال، فقط وضوح أكثر.', speak: 'تحدث مع فيتا', storyEyebrow: 'قصة من فيتا', story: '“كنت خائفة. استمعت إليّ فيتا، ثم وجدت لي الطبيب المناسب خلال دقائق.”', storyBy: '— سلمى، إحدى مريضات فيتا', footer: 'صُنع بعناية من أجل صحة الإنسان.',
+  },
+} as const;
+
+function cleanAiText(text: string): string { return text.split('**').join('').split('__').join('').split('##').join('').trim(); }
+function getMyBookings(): PublicBookingResult[] { try { return JSON.parse(localStorage.getItem('vita-my-bookings') || '[]'); } catch { return []; } }
+function saveMyBooking(b: PublicBookingResult): void { const all = getMyBookings(); all.unshift(b); localStorage.setItem('vita-my-bookings', JSON.stringify(all.slice(0, 20))); }
+function getSlotDurationMin(slot: TimeSlot | null): number { if (!slot) return 20; const diff = new Date(slot.end_at).getTime() - new Date(slot.start_at).getTime(); return Number.isNaN(diff) ? 20 : Math.round(diff / 60000); }
+function humanStatus(status: string): { label: string; color: string; bg: string } {
+  const s = status.toUpperCase();
+  if (s === 'CONFIRMED') return { label: 'تم تأكيد حجزك ✓', color: '#2e7d32', bg: '#eef7f0' };
+  if (s === 'PENDING_CONFIRMATION' || s === 'PENDING') return { label: 'تم استلام حجزك، والعيادة هتأكده', color: '#8a6d00', bg: '#fff8e1' };
+  if (s === 'CANCELLED') return { label: 'تم إلغاء الحجز', color: '#b91c1c', bg: '#fef2f2' };
+  if (s === 'COMPLETED') return { label: 'تمت الزيارة', color: '#1E3A2F', bg: '#f8f5ef' };
+  return { label: 'تم استلام حجزك', color: '#1E3A2F', bg: '#f8f5ef' };
+}
+function shortCode(code: string): string { if (!code) return ''; return code.replace('VT-', '').toUpperCase(); }
+
+function EgyptPhoneField({ value, onChange, autoCompleteName }: { value: string; onChange: (v: string) => void; autoCompleteName: string }) {
+  const handleChange = (raw: string): void => { let digits = raw.replace(/\D/g, ''); if (digits.startsWith('20')) digits = digits.slice(2); if (digits.startsWith('0')) digits = digits.slice(1); if (digits.startsWith('20')) digits = digits.slice(2); onChange(digits.slice(0, 10)); };
+  const isComplete = value.length === 10 && value.startsWith('1');
+  return <div>
+    <div style={{ display: 'flex', alignItems: 'stretch', border: '1px solid #ddd', borderRadius: 10, overflow: 'hidden', background: '#fff' }}>
+      <span style={{ display: 'flex', alignItems: 'center', padding: '0 12px', background: '#f8f5ef', color: '#1E3A2F', fontWeight: 700, fontSize: 14, borderRight: '1px solid #ddd', userSelect: 'none' }}>+20</span>
+      <input value={value} onChange={(e) => handleChange(e.target.value)} placeholder="1072278954" inputMode="numeric" autoComplete={autoCompleteName} name={autoCompleteName} required style={{ flex: 1, minWidth: 0, padding: '11px 12px', border: 'none', outline: 'none', fontSize: 14, boxSizing: 'border-box' }} />
+    </div>
+    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6 }}><small style={{ color: '#888' }}>مثال: 1072278954 — متكتبش +20 ولا 0</small><small style={{ color: isComplete ? '#2e7d32' : '#999' }}>{value.length}/10</small></div>
+    {value.length > 0 && !isComplete && <small style={{ color: '#b91c1c' }}>اكتب 10 أرقام تبدأ بـ 1</small>}
+    {value.length > 0 && isComplete && <small style={{ color: '#2e7d32' }}>رقمك الكامل: +20{value}</small>}
+  </div>;
 }
 
-function RoleGuard({ role, children }: { role: 'admin' | 'patient'; children?: ReactNode }) {
-  const [access, setAccess] = useState<'checking' | 'allowed' | 'denied'>(() => role === 'admin' && api.mode === 'demo' ? 'allowed' : 'checking');
-  const token = getStoredToken();
-  useEffect(() => {
-    if (role === 'admin' && api.mode === 'demo') {
-      setAccess('allowed');
-      return;
+function App() {
+  const [language, setLanguage] = useState<Language>(() => (localStorage.getItem('lang') as Language) || 'EN');
+  const [modal, setModal] = useState<Modal>(null);
+  const [returnToBooking, setReturnToBooking] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [selectedSpecialty, setSelectedSpecialty] = useState<string | null>(null);
+  const [specialties, setSpecialties] = useState<Specialty[]>([]);
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [showPassword, setShowPassword] = useState(false);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => getStoredUser());
+  const [chatInput, setChatInput] = useState('');
+  const [messages, setMessages] = useState<ChatMessage[]>(() => { try { const saved = localStorage.getItem('vita-assistant-history'); return saved ? JSON.parse(saved) as ChatMessage[] : [{ role: 'assistant', content: 'I’m here with you. What would feel helpful right now?' }]; } catch { return [{ role: 'assistant', content: 'I’m here with you. What would feel helpful right now?' }]; } });
+  const t = copy[language];
+  const filteredDoctors = useMemo(() => doctors.filter((doctor) => { const matchesSpecialty = selectedSpecialty === null || doctor.specialty === selectedSpecialty; const matchesQuery = (doctor.name + ' ' + doctor.specialty).toLowerCase().includes(query.toLowerCase()); return matchesSpecialty && matchesQuery; }), [query, selectedSpecialty, doctors]);
+  useEffect(() => { void Promise.all([getSpecialties(), getDoctors()]).then(([nextSpecialties, nextDoctors]) => { setSpecialties(nextSpecialties); setDoctors(nextDoctors); }); }, []);
+  useEffect(() => { localStorage.setItem('lang', language); document.documentElement.dir = language === 'AR' ? 'rtl' : 'ltr'; }, [language]);
+  useEffect(() => { localStorage.setItem('vita-assistant-history', JSON.stringify(messages)); }, [messages]);
+  const scrollTo = (id: string): void => { document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }); setMobileOpen(false); };
+  const handleAuthSuccess = (user: AuthUser): void => { setCurrentUser(user); if (returnToBooking) { setReturnToBooking(false); setModal('booking'); } else { setModal(null); } };
+  const openBooking = (): void => { if (!isLoggedIn()) { setReturnToBooking(true); setModal('login'); return; } setModal('booking'); };
+  const handleLogout = (): void => { logout(); setCurrentUser(null); };
+  const sendMessage = async (message: string): Promise<void> => {
+    const cleanMessage = message.trim(); if (!cleanMessage) return;
+    const nextMessages: ChatMessage[] = [...messages, { role: 'user', content: cleanMessage }];
+    setMessages(nextMessages); setChatInput('');
+    try {
+      const { askVita } = await import('@/services/vitaAssistant');
+      const reply = await askVita(cleanMessage, nextMessages);
+      setMessages((current) => [...current, { role: 'assistant', content: cleanAiText(reply.text) }]);
+      for (const a of reply.actions) { if (a.type === 'open_booking') openBooking(); if (a.type === 'open_login') setModal('login'); if (a.type === 'open_register') setModal('register'); if (a.type === 'filter_specialty' && a.specialty) { setSelectedSpecialty(a.specialty); scrollTo('doctors'); } }
+    } catch {
+      try {
+        const response = await fetch('/api/ai/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: cleanMessage, history: nextMessages, system_prompt: 'You are VITA, a warm Egyptian companion. Speak like a real human, empathize, and ask smart follow-ups. Never use ** or markdown. If medical advice, end with: This is just help, if it gets worse go to doctor.', context: { language } }) });
+        if (!response.ok) throw new Error('Assistant unavailable');
+        const data: unknown = await response.json(); const reply = typeof data === 'object' && data !== null && 'reply' in data && typeof data.reply === 'string' ? data.reply : 'I’m listening. Tell me a little more about what you need today.';
+        setMessages((current) => [...current, { role: 'assistant', content: cleanAiText(reply) }]);
+      } catch { setMessages((current) => [...current, { role: 'assistant', content: 'I’m here. Tell me what do you feel, or say “book” and I will help you.' }]); }
     }
-    if (!token) {
-      setAccess('denied');
-      return;
-    }
-    let active = true;
-    api.getCurrentIdentity().then((identity) => {
-      if (!active) return;
-      const roles = identity.roles.map((item) => item.toUpperCase());
-      const authorized = role === 'admin'
-        ? roles.includes('SUPER_ADMIN') || roles.includes('CLINIC_ADMIN')
-        : roles.includes('PATIENT');
-      setAccess(authorized ? 'allowed' : 'denied');
-    }).catch((error: unknown) => {
-      if (!active) return;
-      if (typeof error === 'object' && error !== null && 'status' in error && error.status === 401) clearSession();
-      setAccess('denied');
-    });
-    return () => { active = false; };
-  }, [role, token]);
-
-  if (access === 'checking') return <main className="role-gate-loading">VITA</main>;
-  if (access === 'denied') return <Navigate to="/portal/login" replace />;
-  return children ?? <Outlet />;
+  };
+  return <div className="app-shell" dir={language === 'AR' ? 'rtl' : 'ltr'}>
+    <header className="site-header"><button className="brand" onClick={() => scrollTo('home')} aria-label="VITA home"><span className="brand-mark">V</span><span className="brand-name">VITA</span></button><nav className={mobileOpen ? 'main-nav is-open' : 'main-nav'}><button onClick={() => scrollTo('home')}>{t.navHome}</button><button onClick={() => scrollTo('doctors')}>{t.navDoctors}</button><button onClick={() => scrollTo('journey')}>{t.navJourney}</button></nav><div className="header-actions"><div className="language-toggle"><button className={language === 'EN' ? 'active' : ''} onClick={() => setLanguage('EN')}>EN</button><span>/</span><button className={language === 'AR' ? 'active' : ''} onClick={() => setLanguage('AR')}>AR</button></div>{currentUser ? <><button className="login-link" onClick={() => setModal('account')}>My Account</button><span className="login-link">Hi, {currentUser.full_name.split(' ')[0]}</span><button className="login-link" onClick={handleLogout}>Log out</button></> : <><button className="login-link" onClick={() => setModal('login')}>Log in</button><button className="login-link" onClick={() => setModal('register')}>Create account</button></>}<button className="button button-small" onClick={openBooking}>{t.book}</button></div><button className="menu-toggle" onClick={() => setMobileOpen(!mobileOpen)} aria-label="Toggle menu">{mobileOpen ? <X size={22} /> : <Menu size={22} />}</button></header>
+    <main>
+      <section className="hero-section" id="home"><div className="hero-copy fade-up"><div className="eyebrow"><span className="eyebrow-line" />{t.heroEyebrow}</div><h1>{t.heroTitle}</h1><p>{t.heroBody}</p><div className="hero-actions"><button className="button" onClick={openBooking}>{t.book}<ArrowRight size={16} /></button><button className="text-button" onClick={() => scrollTo('doctors')}>{t.meet}<span /></button></div></div><div className="hero-art fade-up-delayed"><div className="hero-glow" /><div className="hero-portrait-wrap"><img src={doctors[0]?.image ?? "/WhatsApp_Image_2026-12-10_at_16.01.36.jpeg"} alt="Smiling cardiologist in a bright clinic" className="hero-portrait" /><div className="portrait-shade" /></div><div className="floating-card doctor-card-float"><div className="mini-avatar"><UserRound size={17} /></div><div><strong>{t.doctorCard}</strong><span><ShieldCheck size={12} /> {t.verified} · 4.9</span></div></div><div className="floating-card next-card"><CalendarDays size={17} /><div><span>{t.next}</span><strong>Today, 4:30 PM</strong></div></div><div className="hero-seal"><span>V</span><small>CARE<br />WITHIN</small></div></div><div className="trust-row"><div className="trust-line" />{[['12k+', t.trust[0]], ['48', t.trust[1]], ['4.9', t.trust[2]]].map(([number, label]) => <div className="trust-stat" key={label}><strong>{number}</strong><span>{label}</span></div>)}</div></section>
+      <section className="promise-section section-space"><div className="section-intro centered"><div className="eyebrow centered-eyebrow">{t.promiseEyebrow}</div><h2>{t.promiseTitle}</h2><p>{t.promiseBody}</p></div><div className="promise-grid">{t.promise.map(([title, body], index) => <article className="promise-card" key={title}><div className="promise-icon">{index === 0 ? <ShieldCheck size={22} /> : index === 1 ? <Clock3 size={22} /> : <span>V</span>}</div><h3>{title}</h3><p>{body}</p><span className="card-number">0{index + 1}</span></article>)}</div></section>
+      <section className="specialties-section section-space" id="specialties"><div className="section-heading specialty-heading"><div><div className="eyebrow">AREAS OF CARE</div><h2>Find the kind of care you need.</h2></div><p>Begin with what you know. VITA will help you find the right person.</p></div><div className="specialty-grid">{specialties.slice(0, 6).map((specialty) => { const Icon = specialty.icon; return <button className="specialty-card" key={specialty.name} onClick={() => { setSelectedSpecialty(specialty.name); scrollTo('doctors'); }}><span className="specialty-icon"><Icon size={21} /></span><h3>{specialty.name}</h3><p>{specialty.description}</p><span className="specialty-count">{specialty.doctorsCount} Doctors</span></button>; })}</div><button className="text-button specialties-link" onClick={() => scrollTo('doctors')}>View All Specialties <ArrowRight size={15} /></button></section>
+      <section className="doctors-section section-space" id="doctors"><div className="section-heading"><div><div className="eyebrow">THE HUMANS OF VITA</div><h2>The right person makes all the difference.</h2></div><p>Meet the people who bring calm, clarity, and care to every consultation.</p></div><div className="specialty-filters" aria-label="Filter doctors by specialty">{specialties.map((specialty) => <button className={selectedSpecialty === specialty.name ? 'specialty-pill active' : 'specialty-pill'} onClick={() => { setSelectedSpecialty(selectedSpecialty === specialty.name ? null : specialty.name); setQuery(''); }} key={specialty.name} aria-pressed={selectedSpecialty === specialty.name}>{specialty.name}</button>)}</div><div className="doctor-toolbar"><div className="search-field"><Search size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search doctor or specialty" /></div><button className="text-button" onClick={() => { setQuery(''); setSelectedSpecialty(null); }}>View all doctors <ArrowRight size={15} /></button></div><div className="doctor-grid">{filteredDoctors.map((doctor) => <article className="doctor-card" key={doctor.name}><div className="doctor-photo-wrap"><img src={doctor.image} alt={doctor.name} className="doctor-photo" /><div className="doctor-hover"><button className="button button-small" onClick={openBooking}>Book an appointment</button></div></div><div className="doctor-info"><div><h3>{doctor.name}</h3><p>{doctor.specialty}</p></div><span className="verified-badge"><ShieldCheck size={14} /> Verified</span></div><div className="doctor-meta"><span>{doctor.price}</span><span>★ {doctor.rating}</span><span className="availability-dot">{doctor.availability}</span></div></article>)}</div></section>
+      <section className="journey-section section-space" id="journey"><div className="journey-heading"><div className="eyebrow">{t.journeyEyebrow}</div><h2>{t.journeyTitle}</h2></div><div className="journey-track">{t.journey.map(([number, title, body], index) => <article className="journey-step" key={number}><div className="journey-number">{number}</div><div className="step-rule"><span /></div><span className="step-index">0{index + 1}</span><h3>{title}</h3><p>{body}</p></article>)}</div></section>
+      <section className="companion-section section-space"><div className="companion-visual"><img className="companion-art" src="/WhatsApp_Image_2026-12-10_at_16.01.36.jpeg" alt="VITA health platform artwork" /><div className="companion-ring ring-one" /><div className="companion-ring ring-two" /><div className="companion-v">V</div><div className="companion-caption"><Sparkles size={15} /> Always human, always here</div></div><div className="companion-copy"><div className="eyebrow eyebrow-light">{t.aiEyebrow}</div><h2>{t.aiTitle}</h2><p>{t.aiBody}</p><button className="gold-button" onClick={() => setAssistantOpen(true)}>{t.speak}<ArrowRight size={16} /></button></div></section>
+      <section className="story-section section-space"><div className="story-portrait"><img src={doctors[1]?.image ?? "/WhatsApp_Image_2026-12-10_at_16.01.36.jpeg"} alt="VITA patient smiling" /><div className="story-v">V</div></div><div className="story-copy"><div className="eyebrow centered-eyebrow">{t.storyEyebrow}</div><blockquote>{t.story}</blockquote><span>{t.storyBy}</span></div></section>
+    </main>
+    <footer className="site-footer"><div className="footer-brand"><div className="brand footer-logo"><span className="brand-mark">V</span><span className="brand-name">VITA</span></div><p>{t.footer}</p></div><div className="footer-links"><button onClick={() => scrollTo('home')}>{t.navHome}</button><button onClick={() => scrollTo('doctors')}>{t.navDoctors}</button><button onClick={() => setAssistantOpen(true)}>VITA companion</button><button onClick={() => { window.location.href = '/admin'; }}>Admin</button></div><div className="footer-end"><span>© 2026 VITA Healthcare</span><span>Made for better days</span></div></footer>
+    <button className={assistantOpen ? 'assistant-launcher is-open' : 'assistant-launcher'} onClick={() => setAssistantOpen(!assistantOpen)} aria-label="Open VITA companion">{assistantOpen ? <X size={20} /> : <span>V</span>}</button>
+    {assistantOpen && <aside className="assistant-panel"><div className="assistant-header"><div className="assistant-brand"><span>V</span><div><strong>VITA</strong><small>Online · listens to you</small></div></div><button onClick={() => setAssistantOpen(false)} aria-label="Close assistant"><X size={18} /></button></div><div className="assistant-messages">{messages.map((message, index) => <div className={message.role === 'user' ? 'chat-bubble user-bubble' : 'chat-bubble'} key={message.role + '-' + index} style={{ whiteSpace: 'pre-wrap', lineHeight: 1.7 }}>{cleanAiText(message.content)}</div>)}</div><div className="quick-prompts"><button onClick={() => void sendMessage('I would like to book a visit')}>Book a visit</button><button onClick={() => void sendMessage('I have a headache')}>I have a headache</button><button onClick={() => scrollTo('doctors')}>View doctors</button></div><form className="assistant-form" onSubmit={(event) => { event.preventDefault(); void sendMessage(chatInput); }}><input value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder="Tell VITA how you feel..." /><button type="submit" aria-label="Send message"><Send size={16} /></button></form></aside>}
+    {modal && <div className="modal-backdrop" onClick={() => { setModal(null); setReturnToBooking(false); }}><div className="modal-card" onClick={(event) => event.stopPropagation()}>{modal === 'booking' ? <BookingModal onClose={() => setModal(null)} onRequireAuth={(next) => { setReturnToBooking(true); setModal(next); }} language={language} specialties={specialties} doctors={doctors} currentUser={currentUser} /> : modal === 'login' ? <LoginModal onClose={() => { setModal(null); setReturnToBooking(false); }} onSwitch={() => setModal('register')} onSuccess={handleAuthSuccess} showPassword={showPassword} setShowPassword={setShowPassword} /> : modal === 'register' ? <RegisterModal onClose={() => { setModal(null); setReturnToBooking(false); }} onSwitch={() => setModal('login')} onSuccess={handleAuthSuccess} showPassword={showPassword} setShowPassword={setShowPassword} /> : <AccountModal onClose={() => setModal(null)} currentUser={currentUser} onBook={openBooking} />}</div></div>}
+  </div>;
 }
 
-function LegacyAdminPortal({ children }: { children: ReactNode }) {
-  return <PortalShell>{children}</PortalShell>;
+function AccountModal({ onClose, currentUser, onBook }: { onClose: () => void; currentUser: AuthUser | null; onBook: () => void }) {
+  const [bookings] = useState<PublicBookingResult[]>(() => getMyBookings());
+  const now = new Date().getTime();
+  const upcoming = bookings.filter((b) => new Date(b.start_at).getTime() >= now);
+  const past = bookings.filter((b) => new Date(b.start_at).getTime() < now);
+  return <div className="booking-modal"><div className="modal-topline"><div><div className="eyebrow">VITA · MY ACCOUNT</div><h2>Hi, {currentUser?.full_name ?? 'Guest'}</h2></div><button onClick={onClose} aria-label="Close"><X size={19} /></button></div><div style={{ display: 'grid', gap: 14, textAlign: 'left', marginTop: 8 }}><div style={{ background: '#f8f5ef', borderRadius: 12, padding: 14 }}><div style={{ fontSize: 13, color: '#777' }}>Your profile</div><div style={{ fontWeight: 600, marginTop: 4 }}>{currentUser?.full_name}</div><div style={{ fontSize: 13, color: '#555' }}>{currentUser?.email}</div><div style={{ fontSize: 12, color: '#2e7d32', marginTop: 6 }}>● Account active</div></div><div><strong>Upcoming visits ({upcoming.length})</strong>{upcoming.length === 0 ? <p className="modal-muted" style={{ marginTop: 6 }}>No upcoming visits yet. Book your first visit.</p> : <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>{upcoming.map((b) => <div key={String(b.id)} style={{ border: '1px solid #eee', borderRadius: 12, padding: 12 }}><div style={{ display: 'flex', justifyContent: 'space-between' }}><strong>{b.doctor_name || 'Doctor'}</strong><span style={{ fontSize: 12, background: humanStatus(b.status).bg, color: humanStatus(b.status).color, padding: '3px 8px', borderRadius: 999 }}>{humanStatus(b.status).label}</span></div><div style={{ fontSize: 13, color: '#555', marginTop: 4 }}>{b.specialty} · {new Date(b.start_at).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</div><div style={{ fontSize: 12, color: '#888', marginTop: 4 }}>رقم الحجز: <strong>{b.confirmation_code || b.id}</strong> · Patient: {b.patient_name}</div></div>)}</div>}</div>{past.length > 0 && <div><strong>Past visits ({past.length})</strong><div style={{ display: 'grid', gap: 8, marginTop: 8 }}>{past.map((b) => <div key={String(b.id)} style={{ border: '1px solid #eee', borderRadius: 12, padding: 12, opacity: 0.7 }}><strong>{b.doctor_name || 'Doctor'}</strong><div style={{ fontSize: 13, color: '#555' }}>{new Date(b.start_at).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} · Completed</div></div>)}</div></div>}<button className="button" onClick={onBook} style={{ justifyContent: 'center' }}>Book a new visit <ArrowRight size={15} /></button></div></div>;
 }
 
-export default function App() {
-  return <Routes>
-    <Route element={<PublicLayout />}>
-      <Route path="/" element={<Home />} />
-      <Route path="/about" element={<EditorialPage kind="about" />} />
-      <Route path="/philosophy" element={<EditorialPage kind="philosophy" />} />
-      <Route path="/science" element={<EditorialPage kind="science" />} />
-      <Route path="/patient-experience" element={<EditorialPage kind="patient-experience" />} />
-      <Route path="/facilities" element={<EditorialPage kind="facilities" />} />
-      <Route path="/contact" element={<EditorialPage kind="contact" />} />
-      <Route path="/privacy" element={<EditorialPage kind="privacy" />} />
-      <Route path="/terms" element={<EditorialPage kind="terms" />} />
-      <Route path="/services" element={<ServicesPage />} />
-      <Route path="/services/:slug" element={<ServiceDetailPage />} />
-      <Route path="/doctors" element={<DoctorsPage />} />
-      <Route path="/doctors/:id" element={<DoctorDetailPage />} />
-      <Route path="/insights" element={<InsightsPage />} />
-      <Route path="/insights/:slug" element={<InsightDetailPage />} />
-      <Route path="/book" element={<Booking />} />
-      <Route path="/booking" element={<Booking />} />
-      <Route path="/specialties" element={<ServicesPage />} />
-      <Route path="/waitlist" element={<Waitlist />} />
-      <Route path="*" element={<NotFoundPage />} />
-    </Route>
-    <Route path="/portal/login" element={<PortalLogin />} />
-    <Route path="/login" element={<PortalLogin />} />
-    <Route path="/patient/journey" element={<RoleGuard role="patient"><PatientJourney /></RoleGuard>} />
-    <Route path="/admin/login" element={<PortalLogin />} />
-    <Route path="/admin" element={<RoleGuard role="admin" />}>
-      <Route index element={<AdminDashboard />} />
-      <Route path="dashboard" element={<Navigate to="/admin" replace />} />
-      <Route path="doctors" element={<AdminDashboard focus="doctors" />} />
-      <Route path="patients" element={<LegacyAdminPortal><PatientDirectory /></LegacyAdminPortal>} />
-      <Route path="branches" element={<LegacyAdminPortal><PortalDashboard /></LegacyAdminPortal>} />
-      <Route path="specialties" element={<LegacyAdminPortal><ServicesPage /></LegacyAdminPortal>} />
-      <Route path="appointments" element={<LegacyAdminPortal><PortalDashboard /></LegacyAdminPortal>} />
-      <Route path="waitlist" element={<LegacyAdminPortal><PortalDashboard /></LegacyAdminPortal>} />
-      <Route path="billing" element={<LegacyAdminPortal><PortalDashboard /></LegacyAdminPortal>} />
-      <Route path="ai" element={<LegacyAdminPortal><PortalDashboard /></LegacyAdminPortal>} />
-      <Route path="audit" element={<LegacyAdminPortal><PortalAudit /></LegacyAdminPortal>} />
-    </Route>
-    <Route path="/portal" element={<PortalLayout />}>
-      <Route index element={<Navigate to="dashboard" replace />} />
-      <Route path="dashboard" element={<PortalDashboard />} />
-      <Route path="patients" element={<PatientDirectory />} />
-      <Route path="patients/new" element={<PatientRegistration />} />
-      <Route path="patients/:id/book" element={<PatientAppointmentBooking />} />
-      <Route path="patients/:id" element={<PortalPatient />} />
-      <Route path="doctors/new" element={<DoctorOnboarding />} />
-      <Route path="audit" element={<PortalAudit />} />
-    </Route>
-  </Routes>;
+function BookingModal({ onClose, onRequireAuth, language, specialties, doctors, currentUser }: { onClose: () => void; onRequireAuth: (next: 'login' | 'register') => void; language: Language; specialties: Specialty[]; doctors: Doctor[]; currentUser: AuthUser | null }) {
+  const [step, setStep] = useState(1);
+  const [selectedSpecialty, setSelectedSpecialty] = useState<string | null>(null);
+  const [selectedDoctor, setSelectedDoctor] = useState<string | null>(null);
+  const [selectedTime, setSelectedTime] = useState<TimeSlot | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [patientName, setPatientName] = useState(() => currentUser?.full_name ?? '');
+  const [patientPhone, setPatientPhone] = useState('');
+  const [patientEmail, setPatientEmail] = useState(() => currentUser?.email ?? '');
+  const [reason, setReason] = useState('');
+  const [booking, setBooking] = useState<PublicBookingResult | null>(null);
+  const [bookingError, setBookingError] = useState('');
+  const [bookingLoading, setBookingLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [allSlots, setAllSlots] = useState<TimeSlot[]>([]);
+  const [loadingTimes, setLoadingTimes] = useState(false);
+  const [slotsVersion, setSlotsVersion] = useState(0);
+  const labels = language === 'AR' ? ['التخصص', 'الطبيب', 'الوقت', 'التأكيد'] : ['Specialty', 'Doctor', 'Time', 'Confirm'];
+  const specialtyDoctors = doctors.filter((doctor) => doctor.specialty === selectedSpecialty);
+  const chosenDoctor = doctors.find((doctor) => String(doctor.id) === selectedDoctor);
+  const selectSpecialty = (name: string): void => { setSelectedSpecialty(name); setSelectedDoctor(null); setStep(2); };
+  const availableDates = useMemo(() => { const map = new Map<string, string>(); for (const s of allSlots) { const key = s.start_at.slice(0, 10); if (!map.has(key)) map.set(key, s.dateLabel); } return [...map.entries()]; }, [allSlots]);
+  const daySlots = useMemo(() => selectedDate ? allSlots.filter((s) => s.start_at.slice(0, 10) === selectedDate) : [], [allSlots, selectedDate]);
+  const refreshSlots = (): void => { if (!chosenDoctor) return; setLoadingTimes(true); setSelectedTime(null); void getDoctorSlots(String(chosenDoctor.id), 14).then((slots) => { setAllSlots(slots); if (slots.length > 0) setSelectedDate((prev) => prev && slots.some((s) => s.start_at.slice(0, 10) === prev) ? prev : slots[0].start_at.slice(0, 10)); else setSelectedDate(null); setLoadingTimes(false); }); };
+  useEffect(() => { if (!chosenDoctor) return; refreshSlots(); }, [chosenDoctor, slotsVersion]);
+  useEffect(() => { if (currentUser) { if (!patientName) setPatientName(currentUser.full_name); if (!patientEmail) setPatientEmail(currentUser.email); } }, [currentUser]);
+  const confirmBooking = async (): Promise<void> => {
+    if (!chosenDoctor || !selectedTime) return;
+    if (!isLoggedIn()) { onRequireAuth('login'); return; }
+    const my = getMyBookings();
+    if (my.some((b) => String(b.start_at) === String(selectedTime.start_at) && b.doctor_name === chosenDoctor.name)) { setBookingError('انت حجزت المعاد ده قبل كده. من فضلك اختار معاد تاني.'); return; }
+    if (!patientName.trim()) { setBookingError('Please enter your full name.'); return; }
+    const fullPhone = normalizePhoneToE164(patientPhone);
+    if (!fullPhone) { setBookingError('من فضلك اكتب رقم موبايل مصري صحيح: 10 أرقام تبدأ بـ 1، مثال: 1072278954'); return; }
+    setBookingError(''); setBookingLoading(true);
+    try { const result = await publicBook({ doctor_id: String(chosenDoctor.id), patient_name: patientName.trim(), patient_phone: fullPhone, patient_email: patientEmail.trim() || undefined, start_at: selectedTime.start_at, end_at: selectedTime.end_at, reason: reason.trim() || undefined }); const fixed: PublicBookingResult = { ...result, doctor_name: result.doctor_name || chosenDoctor.name, specialty: result.specialty || chosenDoctor.specialty }; saveMyBooking(fixed); setBooking(fixed); setStep(5); } catch (e) { const m = e instanceof Error ? e.message : 'Booking failed. Please try again.'; setBookingError(m); if (m.includes('يجب تسجيل الدخول') || m.includes('جلستك انتهت')) { onRequireAuth('login'); return; } if (m.includes('اتحجز') || m.includes('SLOT_UNAVAILABLE') || m.includes('مش من مواعيد')) { setSlotsVersion((v) => v + 1); setStep(3); } } finally { setBookingLoading(false); }
+  };
+  if (booking && step === 5) {
+    const st = humanStatus(booking.status);
+    const startD = new Date(booking.start_at);
+    const endD = selectedTime ? new Date(selectedTime.end_at) : new Date(startD.getTime() + getSlotDurationMin(selectedTime) * 60000);
+    const code = booking.confirmation_code || booking.id;
+    return <div className="booking-modal"><div className="modal-topline"><div><div className="eyebrow">VITA · BOOKING CONFIRMED</div><h2>Your visit is confirmed.</h2></div><button onClick={onClose} aria-label="Close booking"><X size={19} /></button></div><div className="booking-confirm"><div className="confirm-mark"><Check size={24} /></div><h3>Booking confirmed 🎉</h3><p>قول الكود ده في الاستقبال، وهيطلعوا حجزك على طول.</p><div style={{ width: '100%', textAlign: 'center', background: '#1E3A2F', borderRadius: 16, padding: '18px 12px', marginTop: 12 }}><small style={{ color: '#C9B78A', letterSpacing: 2, fontSize: 11 }}>رقم حجزك · YOUR BOOKING NUMBER</small><div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center', marginTop: 6 }}><strong style={{ fontSize: 28, letterSpacing: 2, color: '#fff' }}>{code}</strong><button type="button" onClick={() => { void navigator.clipboard.writeText(code); setCopied(true); }} style={{ border: 'none', background: 'rgba(255,255,255,0.15)', color: '#fff', borderRadius: 8, padding: '6px 8px', cursor: 'pointer' }}><Copy size={16} /></button></div><div style={{ color: '#fff', fontSize: 12, marginTop: 4 }}>{copied ? 'تم النسخ ✓' : 'دوس على النسخ، أو قول الكود ده: ' + shortCode(code)}</div></div><div style={{ width: '100%', textAlign: 'left', background: '#f8f5ef', borderRadius: 12, padding: 16, marginTop: 12, display: 'grid', gap: 10 }}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><small>الحالة</small><span style={{ fontSize: 12, background: st.bg, color: st.color, padding: '4px 10px', borderRadius: 999, fontWeight: 700 }}>{st.label}</span></div><div><small>المريض · Patient</small><div style={{ fontWeight: 700 }}>{booking.patient_name}</div></div><div><small>الدكتور · Doctor</small><div style={{ fontWeight: 700 }}>{booking.doctor_name}{booking.specialty ? ` · ${booking.specialty}` : ''}</div></div><div><small>المعاد · Date & Time (Cairo)</small><div style={{ fontWeight: 700 }}>{startD.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Cairo' })} · {startD.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Cairo' })} - {endD.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', timeZone: 'Africa/Cairo' })} · {getSlotDurationMin(selectedTime)} min</div></div><div><small>تعمل إيه دلوقتي؟</small><div style={{ fontSize: 13, color: '#555' }}>1. خد سكرين شوت للشاشة دي<br />2. تعال قبل معادك بـ 10 دقايق<br />3. قول رقم حجزك في الاستقبال: <strong>{code}</strong></div></div></div><button className="button" onClick={onClose}>Back to VITA <ArrowRight size={15} /></button></div></div>;
+  }
+  return <div className="booking-modal"><div className="modal-topline"><div><div className="eyebrow">VITA · {language === 'AR' ? 'حجز موعد' : 'YOUR VISIT'}</div><h2>{language === 'AR' ? 'لنجد لك وقتاً مناسباً.' : 'Let’s find a time that feels right.'}</h2></div><button onClick={onClose} aria-label="Close booking"><X size={19} /></button></div><div className="booking-steps">{labels.map((label, index) => <div className={step > index ? 'booking-step active' : 'booking-step'} key={label}><span>{step > index ? <Check size={13} /> : index + 1}</span><small>{label}</small></div>)}</div>{step === 1 && <div className="booking-content"><label>Choose a specialty</label><div className="booking-options booking-specialty-options">{specialties.map((specialty) => <button className="option-button" onClick={() => selectSpecialty(specialty.name)} key={String(specialty.id)}>{specialty.name}<ArrowRight size={15} /></button>)}</div></div>}{step === 2 && <div className="booking-content"><label>Choose your doctor</label><div className="booking-options">{specialtyDoctors.length ? specialtyDoctors.map((doctor) => <button className="option-button" onClick={() => { setSelectedDoctor(String(doctor.id)); setStep(3); }} key={String(doctor.id)}><span>{doctor.name}<small className="booking-option-detail">{doctor.price} · ★ {doctor.rating}</small></span><ArrowRight size={15} /></button>) : <p className="booking-empty">We are preparing doctors for this specialty. Please choose another.</p>}</div></div>}{step === 3 && <div className="booking-content"><label>Choose a date & time · Cairo time · Duration from clinic</label>{loadingTimes ? <p className="booking-empty">Loading real available times from the clinic...</p> : allSlots.length === 0 ? <div><p className="booking-empty">No available slots for this doctor in the next 14 days. Please choose another doctor.</p><button className="button" onClick={() => setSlotsVersion((v) => v + 1)} style={{ marginTop: 12 }}>Refresh times</button></div> : <div><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>{availableDates.map(([key, label]) => <button key={key} onClick={() => { setSelectedDate(key); setSelectedTime(null); }} style={{ padding: '8px 12px', borderRadius: 999, border: selectedDate === key ? '2px solid #1E3A2F' : '1px solid #ddd', background: selectedDate === key ? '#1E3A2F' : '#fff', color: selectedDate === key ? '#fff' : '#1a1a1a', cursor: 'pointer', fontSize: 13 }}>{label}</button>)}</div><div className="booking-options">{daySlots.map((option) => <button className="option-button" onClick={() => { setSelectedTime(option); setStep(4); }} key={option.start_at}>{option.timeLabel}<ArrowRight size={15} /></button>)}</div><button onClick={() => setSlotsVersion((v) => v + 1)} style={{ background: 'none', border: 'none', color: '#1E3A2F', cursor: 'pointer', fontSize: 13, marginTop: 8 }}>↻ Refresh available times</button></div>}</div>}{step === 4 && <div className="booking-content"><label>Confirm your visit</label><p className="modal-muted">{selectedSpecialty} · {chosenDoctor?.name} · {selectedTime?.label} · {getSlotDurationMin(selectedTime)} min · Cairo time</p>{!isLoggedIn() ? <div className="booking-confirm"><div className="confirm-mark"><ShieldCheck size={24} /></div><h3>Please log in to confirm.</h3><p>You need an account to book. It takes 30 seconds.</p><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}><button className="button" onClick={() => onRequireAuth('login')}>Log in</button><button className="button" onClick={() => onRequireAuth('register')}>Create account</button></div></div> : <form onSubmit={(event) => { event.preventDefault(); void confirmBooking(); }} style={{ display: 'grid', gap: 14, marginTop: 16, textAlign: 'left' }}><div style={{ background: '#eef7f0', borderRadius: 10, padding: '10px 12px', fontSize: 13, color: '#2e7d32' }}>● مسجل دخول كـ <strong>{currentUser?.full_name}</strong> — الحجز هيتربط بأكونتك</div><div><label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#1a1a1a', marginBottom: 6 }}>Full name <span style={{ color: '#dc2626' }}>*</span></label><input value={patientName} onChange={(e) => setPatientName(e.target.value)} placeholder="e.g. Mostafa Shaban" required autoComplete="off" name="booking-name-new" style={{ width: '100%', padding: '11px 12px', borderRadius: 10, border: '1px solid #ddd', fontSize: 14, boxSizing: 'border-box' }} /></div><div><label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#1a1a1a', marginBottom: 6 }}>Phone <span style={{ color: '#dc2626' }}>*</span></label><EgyptPhoneField value={patientPhone} onChange={setPatientPhone} autoCompleteName="booking-phone-new" /></div><div><label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#1a1a1a', marginBottom: 6 }}>Email <span style={{ color: '#9ca3af', fontWeight: 400, fontSize: 12 }}>(optional)</span></label><input type="email" value={patientEmail} onChange={(e) => setPatientEmail(e.target.value)} placeholder="mostafa@example.com" autoComplete="off" name="booking-email-new" style={{ width: '100%', padding: '11px 12px', borderRadius: 10, border: '1px solid #ddd', fontSize: 14, boxSizing: 'border-box' }} /></div><div><label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#1a1a1a', marginBottom: 6 }}>Reason <span style={{ color: '#9ca3af', fontWeight: 400, fontSize: 12 }}>(optional)</span></label><input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Headache, checkup — لو مش عايز تكتب، سيبها فاضية" autoComplete="off" name="booking-reason-new" style={{ width: '100%', padding: '11px 12px', borderRadius: 10, border: '1px solid #ddd', fontSize: 14, boxSizing: 'border-box' }} /><small style={{ color: '#888' }}>اختياري، لو سيبته فاضي هنكتب "General consultation" تلقائي.</small></div>{bookingError && <p style={{ color: '#b91c1c', fontSize: 13 }}>{bookingError}</p>}<button className="button" type="submit" disabled={bookingLoading} style={{ justifyContent: 'center' }}>{bookingLoading ? 'Booking...' : 'Confirm booking'} <ArrowRight size={15} /></button></form>}</div>}</div>;
 }
+
+function LoginModal({ onClose, onSwitch, onSuccess, showPassword, setShowPassword }: { onClose: () => void; onSwitch: () => void; onSuccess: (user: AuthUser) => void; showPassword: boolean; setShowPassword: (value: boolean) => void }) {
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const [loading, setLoading] = useState(false);
+  const submit = async (e: React.FormEvent): Promise<void> => { e.preventDefault(); setError(''); setLoading(true); try { const result = await login(email.trim(), password); onSuccess(result.user); } catch (err) { setError(err instanceof Error ? err.message : 'Login failed'); } finally { setLoading(false); } };
+  return <div className="login-modal"><button className="modal-close" onClick={onClose} aria-label="Close login"><X size={19} /></button><div className="eyebrow">VITA · WELCOME BACK</div><h2>Good to see you again.</h2><p className="modal-muted">Your care, all in one calm place.</p><form onSubmit={(e) => void submit(e)}><label>Email address<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required autoComplete="off" /></label><label>Password<div className="password-field"><input type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Your password" required autoComplete="new-password" /><button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></div></label>{error && <p style={{ color: '#b91c1c' }}>{error}</p>}<button className="button login-submit" type="submit" disabled={loading}>{loading ? 'Please wait...' : <>Continue <ArrowRight size={16} /></>}</button></form><p className="form-footnote">New to VITA? <button type="button" onClick={onSwitch}>Create an account</button></p></div>;
+}
+
+function RegisterModal({ onClose, onSwitch, onSuccess, showPassword, setShowPassword }: { onClose: () => void; onSwitch: () => void; onSuccess: (user: AuthUser) => void; showPassword: boolean; setShowPassword: (value: boolean) => void }) {
+  const [fullName, setFullName] = useState(''); const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [phone, setPhone] = useState(''); const [error, setError] = useState(''); const [loading, setLoading] = useState(false);
+  const submit = async (e: React.FormEvent): Promise<void> => { e.preventDefault(); setError(''); setLoading(true); try { const result = await register(fullName.trim(), email.trim(), password, phone ? normalizePhoneToE164(phone) ?? phone : undefined); onSuccess(result.user); } catch (err) { setError(err instanceof Error ? err.message : 'Registration failed'); } finally { setLoading(false); } };
+  return <div className="login-modal"><button className="modal-close" onClick={onClose} aria-label="Close register"><X size={19} /></button><div className="eyebrow">VITA · NEW HERE</div><h2>Create your account.</h2><p className="modal-muted">30 seconds, then you can book.</p><form onSubmit={(e) => void submit(e)}><label>Full name<input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Your full name" required autoComplete="off" /></label><label>Email address<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required autoComplete="off" /></label><label>Phone (optional)</label><EgyptPhoneField value={phone} onChange={setPhone} autoCompleteName="register-phone-new" /><label>Password<div className="password-field"><input type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 8 characters" required minLength={8} autoComplete="new-password" /><button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></div></label>{error && <p style={{ color: '#b91c1c' }}>{error}</p>}<button className="button login-submit" type="submit" disabled={loading}>{loading ? 'Please wait...' : <>Create account <ArrowRight size={16} /></>}</button></form><p className="form-footnote">Already have an account? <button type="button" onClick={onSwitch}>Log in</button></p></div>;
+}
+export default App;

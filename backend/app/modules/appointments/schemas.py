@@ -11,7 +11,6 @@ from app.db.enums import (
     WaitlistStatus,
 )
 
-
 class BookAppointmentRequest(BaseModel):
     doctor_id: UUID
     patient_id: UUID
@@ -22,11 +21,9 @@ class BookAppointmentRequest(BaseModel):
     initial_status: AppointmentStatus = AppointmentStatus.PENDING_CONFIRMATION
     reason_for_visit: str | None = None
 
-
 class TransitionAppointmentRequest(BaseModel):
     target_status: AppointmentStatus
     reason: str | None = None
-
 
 class AppointmentSummaryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -43,7 +40,14 @@ class AppointmentSummaryResponse(BaseModel):
     source: AppointmentSource
     reason_for_visit: str | None = None
     created_at: datetime
-
+    # === Doctolib-style: أسماء مش IDs بس ===
+    # كلهم Optional عشان متوافق مع الباك القديم، ومفيش كسر لو service.py رجعت Appointment خام
+    doctor_name: str | None = None
+    patient_name: str | None = None
+    patient_phone: str | None = None
+    patient_email: str | None = None
+    patient_mrn: str | None = None
+    confirmation_code: str | None = None
 
 class JoinWaitlistRequest(BaseModel):
     doctor_id: UUID
@@ -51,7 +55,6 @@ class JoinWaitlistRequest(BaseModel):
     preferred_date: date
     preferred_time_from: time | None = None
     preferred_time_to: time | None = None
-
 
 class WaitlistEntryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -73,7 +76,6 @@ class WaitlistEntryResponse(BaseModel):
     expires_at: datetime | None = None
     fulfilled_appointment_id: UUID | None = None
     created_at: datetime
-
 
 class PublicBookAppointmentRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)

@@ -28,11 +28,19 @@ from app.modules.appointments.slots import compute_doctor_slots_uncached, get_av
 from app.cache.redis_client import get_redis
 from app.cache.rate_limiter import enforce_rate_limit
 from app.core.errors import ConflictError, ResourceNotFoundError, IdempotencyConflictError
-from app.db.models import Patient
+from app.db.models import Patient, User
 from app.db.enums import AppointmentSource
 
-router = APIRouter(prefix="/appointments", tags=["Appointments"])
+# === أي حد مسجل دخول يقدر يحجز لنفسه، مش لازم يكون مدير ===
+try:
+    from app.core.deps import get_current_principal as _get_current_principal
+    def _any_logged_in_user():
+        return Depends(_get_current_principal)
+except Exception:
+    def _any_logged_in_user():
+        return Depends(require_permissions("appointment.read"))
 
+router = APIRouter(prefix="/appointments", tags=["Appointments"])
 
 @router.get("/slots")
 async def list_doctor_slots(
@@ -48,7 +56,6 @@ async def list_doctor_slots(
             target_date=target_date,
         )
     return {"doctor_id": str(doctor_id), "date": target_date.isoformat(), "slots": slots}
-
 
 @router.get("/public/slots")
 async def list_public_doctor_slots(doctor_id: UUID, target_date: date, include_unavailable: bool = False):
@@ -66,7 +73,6 @@ async def list_public_doctor_slots(doctor_id: UUID, target_date: date, include_u
             **slot_options,
         )
     return {"doctor_id": str(doctor_id), "date": target_date.isoformat(), "slots": slots}
-
 
 @router.get("", response_model=list[AppointmentSummaryResponse])
 async def list_clinic_appointments(
@@ -91,7 +97,6 @@ async def list_clinic_appointments(
             limit=limit,
             offset=offset,
         )
-
 
 @router.post("", status_code=201)
 async def create_booking(
@@ -123,13 +128,18 @@ async def create_booking(
         "end_at": appt.end_at.isoformat(),
     }
 
-
 @router.post("/{appointment_id}/transition")
 async def move_appointment_status(
     appointment_id: UUID,
     body: TransitionAppointmentRequest,
-    principal: CurrentPrincipal = Depends(require_permissions("appointment.update")),
+    principal: CurrentPrincipal = Depends(require_permissions("appointment.confirm")),
 ):
+    roles = getattr(principal, "roles", []) or []
+    if any(str(r).upper() in ("SUPER_ADMIN", "ADMIN", "OWNER") for r in roles):
+        actor_type = "ADMIN"
+    else:
+        actor_type = "STAFF"
+
     async with get_uow(org_id=principal.organization_id) as session:
         appt = await transition_appointment_status(
             session,
@@ -138,9 +148,9 @@ async def move_appointment_status(
             target_status=body.target_status,
             reason=body.reason,
             actor_user_id=principal.user_id,
+            actor_type=actor_type,
         )
     return {"id": str(appt.id), "status": appt.status.value}
-
 
 @router.post("/waitlist", status_code=201, response_model=WaitlistEntryResponse)
 async def join_waitlist(
@@ -158,7 +168,6 @@ async def join_waitlist(
             preferred_end_time=body.preferred_time_to,
             actor_user_id=principal.user_id,
         )
-
 
 @router.get("/waitlist", response_model=list[WaitlistEntryResponse])
 async def list_clinic_waitlist(
@@ -178,24 +187,30 @@ async def list_clinic_waitlist(
             limit=limit,
         )
 
-
-@router.post("/public/book", status_code=201)
-async def public_book_appointment(
+# === حجز المريض بأكونت - لازم Login، مش لازم مدير ===
+@router.post("/my/book", status_code=201)
+async def my_book_appointment(
     body: PublicBookAppointmentRequest,
     request: Request,
     idempotency_key: str = Header(alias="Idempotency-Key", min_length=16, max_length=128),
+    principal: CurrentPrincipal = _any_logged_in_user(),
 ):
+    # المدير مينفعش يحجز كمريض
+    roles = [str(r).upper() for r in (getattr(principal, "roles", []) or [])]
+    if any(r in ("SUPER_ADMIN", "ADMIN", "OWNER") for r in roles):
+        raise HTTPException(status_code=403, detail="حساب الادمن لا يمكنه الحجز كمريض. سجل دخول بحساب مريض.")
     client_ip = request.client.host if request.client else "unknown"
-    await enforce_rate_limit(scope="public_booking", identifier=client_ip, limit=5, window_seconds=60)
+    await enforce_rate_limit(scope="patient_booking", identifier=str(principal.user_id), limit=10, window_seconds=60)
 
-    organization_id = get_settings().public_organization_id
+    # === التعديل هنا: VITAE Flagship الأول، عشان الدكتور فيها ===
+    organization_id = get_settings().public_organization_id or principal.organization_id
     if organization_id is None:
-        raise HTTPException(status_code=503, detail="Public appointment booking is not configured.")
+        raise HTTPException(status_code=503, detail="Public appointment availability is not configured.")
 
-    payload = body.model_dump_json()
+    payload = body.model_dump_json() + str(principal.user_id)
     payload_hash = hashlib.sha256(payload.encode()).hexdigest()
     redis = get_redis()
-    idem_key = f"vita:v1:public-book:{idempotency_key}"
+    idem_key = f"vita:v1:my-book:{idempotency_key}:{principal.user_id}"
     existing = await redis.get(idem_key)
     if existing:
         stored = json.loads(existing)
@@ -204,6 +219,9 @@ async def public_book_appointment(
         return stored["response"]
 
     async with get_uow(org_id=organization_id) as session:
+        user = (await session.execute(select(User).where(User.id == principal.user_id))).scalar_one_or_none()
+        if user is None:
+            raise HTTPException(status_code=401, detail="يجب تسجيل الدخول أولاً")
         patient = (
             await session.execute(
                 select(Patient).where(
@@ -214,14 +232,15 @@ async def public_book_appointment(
             )
         ).scalar_one_or_none()
         if patient is None:
+            full = (getattr(user, "full_name", "") or "").strip().split()
             patient = Patient(
                 organization_id=organization_id,
                 mrn=f"MRN-{secrets.token_hex(4).upper()}",
-                first_name=body.patient_first_name,
-                last_name=body.patient_last_name or "",
+                first_name=body.patient_first_name or (full[0] if full else "Patient"),
+                last_name=body.patient_last_name or (" ".join(full[1:]) if len(full) > 1 else ""),
                 date_of_birth=date(2000, 1, 1),
                 phone_e164=body.phone_e164,
-                email=str(body.email) if body.email else None,
+                email=str(body.email) if body.email else getattr(user, "email", None),
                 preferred_language="ar",
             )
             session.add(patient)
@@ -251,3 +270,8 @@ async def public_book_appointment(
     }
     await redis.setex(idem_key, 86400, json.dumps({"hash": payload_hash, "response": response}))
     return response
+
+# === حجز الضيف اتقفل - لو حد حاول يحجز من غير أكونت، يرجع 401 ===
+@router.post("/public/book", status_code=401)
+async def public_book_appointment_disabled():
+    raise HTTPException(status_code=401, detail="يجب تسجيل الدخول بحساب مريض أولاً لإتمام الحجز")

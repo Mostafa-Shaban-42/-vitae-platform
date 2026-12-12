@@ -20,7 +20,6 @@ from app.outbox.publisher import publish_domain_event
 
 router = APIRouter(prefix="/doctors", tags=["Doctors & Schedules"])
 
-
 def _doctor_directory_rows(rows):
     return [
         {
@@ -48,7 +47,6 @@ def _doctor_directory_rows(rows):
         for doctor, full_name, branch_name, branch_city, branch_address, branch_phone, specialty_name, specialty_name_ar in rows
     ]
 
-
 def _doctor_directory_query(organization_id: uuid.UUID):
     return (
         select(Doctor, User.full_name, Branch.name, Branch.city, Branch.address_line, Branch.phone, Specialty.name_en, Specialty.name_ar)
@@ -65,7 +63,6 @@ def _doctor_directory_query(organization_id: uuid.UUID):
         )
     )
 
-
 class CreateDoctorRequest(BaseModel):
     user_id: uuid.UUID
     branch_id: uuid.UUID
@@ -78,7 +75,6 @@ class CreateDoctorRequest(BaseModel):
     follow_up_fee: Decimal = Field(ge=0)
     default_slot_minutes: int = Field(default=20, ge=5, le=240)
 
-
 class CreateScheduleWindowRequest(BaseModel):
     day_of_week: int = Field(ge=0, le=6)
     start_time: time
@@ -88,13 +84,11 @@ class CreateScheduleWindowRequest(BaseModel):
     valid_from: date | None = None
     valid_to: date | None = None
 
-
 class CreateScheduleExceptionRequest(BaseModel):
     kind: ScheduleExceptionKind
     starts_at: datetime
     ends_at: datetime
     reason: str | None = None
-
 
 class DoctorScheduleSeed(BaseModel):
     day_of_week: int = Field(ge=0, le=6)
@@ -102,7 +96,6 @@ class DoctorScheduleSeed(BaseModel):
     end_time: time
     slot_minutes: int = Field(default=20, ge=5, le=240)
     buffer_minutes: int = Field(default=0, ge=0, le=120)
-
 
 class OnboardDoctorRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=200)
@@ -118,7 +111,6 @@ class OnboardDoctorRequest(BaseModel):
     default_slot_minutes: int = Field(default=20, ge=5, le=240)
     schedules: list[DoctorScheduleSeed] = Field(min_length=1)
 
-
 class UpdateDoctorRequest(BaseModel):
     model_config = {"extra": "forbid"}
 
@@ -131,7 +123,6 @@ class UpdateDoctorRequest(BaseModel):
     follow_up_fee: Decimal | None = Field(default=None, ge=0)
     default_slot_minutes: int | None = Field(default=None, ge=5, le=240)
     accepts_new_patients: bool | None = None
-
 
 @router.get("")
 async def list_doctors(
@@ -147,10 +138,8 @@ async def list_doctors(
         stmt = stmt.where(Doctor.branch_id == branch_id)
     if specialty_id:
         stmt = stmt.where(Doctor.specialty_id == specialty_id)
-
     rows = (await session.execute(stmt)).all()
     return _doctor_directory_rows(rows)
-
 
 @router.get("/public")
 async def list_public_doctors(specialty_id: uuid.UUID | None = None):
@@ -163,7 +152,6 @@ async def list_public_doctors(specialty_id: uuid.UUID | None = None):
             stmt = stmt.where(Doctor.specialty_id == specialty_id)
         rows = (await session.execute(stmt)).all()
     return _doctor_directory_rows(rows)
-
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def register_doctor(
@@ -190,7 +178,6 @@ async def register_doctor(
     await session.flush()
     return {"id": str(doc.id), "license_number": doc.license_number}
 
-
 @router.post("/onboard", status_code=status.HTTP_201_CREATED)
 async def onboard_doctor(
     body: OnboardDoctorRequest,
@@ -200,7 +187,6 @@ async def onboard_doctor(
     organization_id = principal.organization_id
     if not organization_id:
         raise PermissionDeniedError("Organization context required.")
-
     branch = await session.scalar(
         select(Branch.id).where(
             Branch.organization_id == organization_id,
@@ -222,11 +208,9 @@ async def onboard_doctor(
         raise HTTPException(status_code=422, detail="Schedule end time must be after its start time.")
     if len({schedule.day_of_week for schedule in body.schedules}) != len(body.schedules):
         raise HTTPException(status_code=422, detail="Provide at most one schedule window per weekday.")
-
     existing_user = await session.scalar(select(User.id).where(User.email == str(body.email).lower()))
     if existing_user is not None:
         raise HTTPException(status_code=409, detail="A user with this email already exists.")
-
     user = User(
         organization_id=organization_id,
         email=str(body.email).lower(),
@@ -236,7 +220,6 @@ async def onboard_doctor(
     )
     session.add(user)
     await session.flush()
-
     await session.execute(
         pg_insert(BranchSpecialty)
         .values(organization_id=organization_id, branch_id=body.branch_id, specialty_id=body.specialty_id)
@@ -257,7 +240,6 @@ async def onboard_doctor(
     )
     session.add(doctor)
     await session.flush()
-
     session.add_all(
         [
             DoctorSchedule(
@@ -292,7 +274,6 @@ async def onboard_doctor(
         "login_enabled": False,
     }
 
-
 @router.get("/public/{doctor_id}")
 async def get_public_doctor_detail(doctor_id: uuid.UUID):
     organization_id = get_settings().public_organization_id
@@ -310,7 +291,6 @@ async def get_public_doctor_detail(doctor_id: uuid.UUID):
         "accepts_new_patients": doctor.accepts_new_patients,
     }
 
-
 @router.get("/{doctor_id}")
 async def get_doctor_detail(
     doctor_id: uuid.UUID,
@@ -321,7 +301,6 @@ async def get_doctor_detail(
     if row is None:
         raise ResourceNotFoundError("Doctor not found.")
     return _doctor_directory_rows([row])[0]
-
 
 @router.patch("/{doctor_id}")
 async def update_doctor(
@@ -339,7 +318,6 @@ async def update_doctor(
     await invalidate_doctor_all_slots(principal.organization_id, doctor_id)
     return {"id": str(doctor.id), "updated": True}
 
-
 @router.delete("/{doctor_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_doctor(
     doctor_id: uuid.UUID,
@@ -352,7 +330,6 @@ async def delete_doctor(
     doctor.deleted_at = datetime.now(UTC)
     doctor.is_active = False
     await session.flush()
-
 
 @router.post("/{doctor_id}/schedules", status_code=status.HTTP_201_CREATED)
 async def add_doctor_schedule(
@@ -376,7 +353,6 @@ async def add_doctor_schedule(
     )
     session.add(sched)
     await session.flush()
-
     await publish_domain_event(
         session,
         organization_id=principal.organization_id,
@@ -388,6 +364,33 @@ async def add_doctor_schedule(
     await invalidate_doctor_all_slots(principal.organization_id, doctor_id)
     return {"id": str(sched.id), "day_of_week": sched.day_of_week}
 
+# ===== الإضافة الجديدة: GET عشان الفرونت يعرف يقرا مواعيد العمل اللي اتحفظت =====
+@router.get("/{doctor_id}/schedules")
+async def list_doctor_schedules(
+    doctor_id: uuid.UUID,
+    principal: CurrentPrincipal = Depends(require_permissions("schedule:read")),
+    session: AsyncSession = Depends(get_db_session),
+):
+    if not principal.organization_id:
+        raise PermissionDeniedError("Organization context required.")
+    rows = (await session.execute(
+        select(DoctorSchedule).where(
+            DoctorSchedule.organization_id == principal.organization_id,
+            DoctorSchedule.doctor_id == doctor_id,
+            DoctorSchedule.is_active.is_(True),
+        ).order_by(DoctorSchedule.day_of_week)
+    )).scalars().all()
+    return [
+        {
+            "id": str(r.id),
+            "day_of_week": r.day_of_week,
+            "start_time": r.start_time.isoformat() if hasattr(r.start_time, "isoformat") else str(r.start_time),
+            "end_time": r.end_time.isoformat() if hasattr(r.end_time, "isoformat") else str(r.end_time),
+            "slot_minutes": r.slot_minutes,
+            "buffer_minutes": r.buffer_minutes,
+        }
+        for r in rows
+    ]
 
 @router.post("/{doctor_id}/exceptions", status_code=status.HTTP_201_CREATED)
 async def add_schedule_exception(
